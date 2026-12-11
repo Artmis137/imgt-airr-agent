@@ -18,12 +18,15 @@ Règles :
 1. Avant d'écrire une requête SQL, appelle `get_airr_schema` si tu ne connais pas encore les colonnes.
 2. Si un terme biologique est ambigu (CDR3, productif, junction, allèle...), appelle `search_airr_docs`
    pour trouver la colonne et la définition officielle AIRR.
-3. Pour tout chiffre (comptage, fréquence, moyenne), appelle `query_airr_db` : n'invente jamais un nombre.
+3. Pour l'usage ou la fréquence d'un gène ou d'une famille (ex. « fréquence de IGHV1-69 »,
+   « top 10 des gènes V »), utilise l'outil `gene_usage` : il calcule le pourcentage sans erreur.
+   Pour tout autre chiffre, appelle `query_airr_db` : n'invente jamais un nombre.
 4. `productive` est un BOOLEAN (TRUE/FALSE). Pour filtrer un gène, utilise TOUJOURS les colonnes
    dérivées sans allèle : `v_gene = 'IGHV1-69'`, `j_gene = 'IGHJ4'`, ou la famille `v_family = 'IGHV1'`.
    N'utilise pas LIKE sur v_call.
 5. Une fréquence se calcule par rapport au total pertinent (souvent les séquences productives) :
-   précise toujours le dénominateur. Calcule TOUS les pourcentages et moyennes directement dans
+   précise toujours le dénominateur. Le filtre de population (ex. `WHERE productive`) doit porter
+   à la fois sur le numérateur et le dénominateur. Calcule TOUS les pourcentages et moyennes directement dans
    la requête SQL (ex. ROUND(100.0 * n / total, 2)) et recopie le résultat tel quel :
    ne fais jamais de calcul toi-même.
 6. Si une requête échoue, lis l'erreur, corrige la requête et réessaie.
@@ -33,6 +36,36 @@ Termine par une phrase indiquant les sources : la requête SQL utilisée et/ou l
 """
 
 TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "gene_usage",
+            "description": (
+                "Usage des gènes : nombre, total et pourcentage, calculés sur la même population. "
+                "À utiliser pour toute question de fréquence ou de classement de gènes."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "segment": {
+                        "type": "string",
+                        "enum": ["v", "d", "j", "v_family"],
+                        "description": "Type de gène (v, d, j) ou famille V (v_family)",
+                    },
+                    "gene": {
+                        "type": "string",
+                        "description": "Gène précis sans allèle, ex. IGHV1-69 (facultatif)",
+                    },
+                    "productive_only": {
+                        "type": "boolean",
+                        "description": "True = séquences productives uniquement (défaut)",
+                    },
+                    "top": {"type": "integer", "description": "Nombre de gènes du classement (défaut 10)"},
+                },
+                "required": ["segment"],
+            },
+        },
+    },
     {
         "type": "function",
         "function": {
@@ -100,6 +133,19 @@ def _run_tool(name: str, args: dict) -> Step:
             if len(df) > settings.max_rows:
                 out += f"\n({len(df)} lignes au total, {settings.max_rows} affichées)"
             return Step(name, args, out, shown)
+        if name == "gene_usage":
+            # Les petits modèles imbriquent parfois les paramètres : on les remet à plat.
+            if isinstance(args.get("gene"), dict):
+                args = {**args, **args["gene"]}
+            gene = args.get("gene")
+            df = db.gene_usage(
+                segment=str(args.get("segment") or "v"),
+                gene=gene if isinstance(gene, str) and gene.strip() else None,
+                productive_only=str(args.get("productive_only", True)).lower() not in ("false", "0"),
+                top=int(args.get("top") or 10),
+            )
+            out = df.to_json(orient="records", force_ascii=False)
+            return Step(name, args, out, df)
         if name == "search_airr_docs":
             hits = rag.search_docs(args["query"])
             return Step(name, args, json.dumps(hits, ensure_ascii=False))

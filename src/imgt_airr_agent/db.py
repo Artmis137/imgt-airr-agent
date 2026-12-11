@@ -77,6 +77,42 @@ def run_query(sql: str, db_path: Path = settings.db_path) -> pd.DataFrame:
         return con.execute(sql).fetchdf()
 
 
+def gene_usage(
+    segment: str = "v",
+    gene: str | None = None,
+    productive_only: bool = True,
+    top: int = 10,
+    db_path: Path = settings.db_path,
+) -> pd.DataFrame:
+    """Usage des gènes calculé de façon déterministe (le LLM ne construit pas la requête).
+
+    Numérateur et dénominateur portent sur la MÊME population (productives ou toutes).
+    - segment : 'v', 'd', 'j' (gène sans allèle) ou 'v_family'
+    - gene : si renseigné, renvoie uniquement la ligne de ce gène (ex. 'IGHV1-69')
+    """
+    column = {"v": "v_gene", "d": "d_gene", "j": "j_gene", "v_family": "v_family"}.get(segment)
+    if column is None:
+        raise ValueError("segment doit valoir 'v', 'd', 'j' ou 'v_family'.")
+    where = "WHERE productive" if productive_only else ""
+    sql = f"""
+        WITH pop AS (SELECT {column} AS gene FROM {TABLE} {where}),
+        counts AS (
+            SELECT gene, COUNT(*) AS n, (SELECT COUNT(*) FROM pop) AS total
+            FROM pop GROUP BY gene
+        )
+        SELECT gene, n, total, ROUND(100.0 * n / total, 2) AS pct
+        FROM counts
+    """
+    with duckdb.connect(str(db_path), read_only=True) as con:
+        if gene:
+            df = con.execute(sql + " WHERE gene = ?", [gene]).fetchdf()
+            if df.empty:  # gène absent : 0 sur le total de la population
+                total = con.execute(f"SELECT COUNT(*) FROM {TABLE} {where}").fetchone()[0]
+                df = pd.DataFrame([{"gene": gene, "n": 0, "total": total, "pct": 0.0}])
+            return df
+        return con.execute(sql + " ORDER BY n DESC LIMIT ?", [top]).fetchdf()
+
+
 def cli() -> None:
     parser = argparse.ArgumentParser(description="Charge des fichiers AIRR (.tsv) dans DuckDB.")
     parser.add_argument("files", nargs="+", type=Path, help="Fichiers AIRR .tsv (IMGT/HighV-QUEST)")

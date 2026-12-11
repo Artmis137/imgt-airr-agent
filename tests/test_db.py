@@ -58,3 +58,20 @@ def test_derived_gene_columns(db_path):
         assert gene == call.split("*")[0]
         assert fam == gene.split("-")[0]
     assert df["j_gene"].str.match(r"^IGHJ\d$").all()
+
+
+def test_gene_usage_same_population(db_path):
+    one = db.gene_usage("v", gene="IGHV1-69", db_path=db_path)
+    sql = db.run_query(
+        "SELECT COUNT(*) FILTER (WHERE v_gene = 'IGHV1-69') AS n, COUNT(*) AS total "
+        "FROM airr WHERE productive",
+        db_path,
+    )
+    assert one["n"][0] == sql["n"][0]
+    assert one["total"][0] == sql["total"][0]
+    assert one["pct"][0] == round(100 * sql["n"][0] / sql["total"][0], 2)
+
+
+def test_gene_usage_top_sums_to_total(db_path):
+    top = db.gene_usage("v", top=100, db_path=db_path)
+    assert top["n"].sum() == top["total"][0]
