@@ -135,10 +135,20 @@ def ask(question: str, history: list[dict] | None = None, max_turns: int = 8) ->
 
 
 def cli() -> None:
+    import openai
+
     parser = argparse.ArgumentParser(description="Pose une question à l'agent AIRR.")
     parser.add_argument("question")
     args = parser.parse_args()
-    res = ask(args.question)
+    try:
+        res = ask(args.question)
+    except openai.APIStatusError as e:
+        raise SystemExit(
+            f"Erreur du fournisseur LLM ({e.status_code}) : {e.message}\n"
+            f"Vérifie LLM_BASE_URL, LLM_API_KEY et LLM_MODEL dans .env (actuel : {settings.llm_base_url})."
+        ) from e
+    except openai.APIConnectionError as e:
+        raise SystemExit(f"Impossible de joindre {settings.llm_base_url} (Ollama lancé ?).") from e
     for s in res.steps:
         print(f"[outil] {s.tool} {json.dumps(s.args, ensure_ascii=False)}")
     print("\n" + res.answer)
