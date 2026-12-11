@@ -1,4 +1,4 @@
-"""Agent orchestrateur : boucle de tool calling (API compatible OpenAI) avec 3 outils."""
+"""Agent orchestrateur : boucle de tool calling (API compatible OpenAI) avec 4 outils."""
 
 import argparse
 import json
@@ -127,11 +127,15 @@ def _run_tool(name: str, args: dict) -> Step:
             out = json.dumps(db.get_schema(), ensure_ascii=False)
             return Step(name, args, out)
         if name == "query_airr_db":
-            df = db.run_query(args["sql"])
+            # On ne ramène que max_rows + 1 lignes : la ligne en plus indique qu'il y en a d'autres.
+            df = db.run_query(args["sql"], limit=settings.max_rows + 1)
             shown = df.head(settings.max_rows)
             out = shown.to_json(orient="records", force_ascii=False, default_handler=str)
             if len(df) > settings.max_rows:
-                out += f"\n({len(df)} lignes au total, {settings.max_rows} affichées)"
+                out += (
+                    f"\n(Plus de {settings.max_rows} lignes : seules les {settings.max_rows} premières "
+                    "sont affichées. Ajoute un GROUP BY, un filtre ou un agrégat.)"
+                )
             return Step(name, args, out, shown)
         if name == "gene_usage":
             # Les petits modèles imbriquent parfois les paramètres : on les remet à plat.
@@ -176,8 +180,13 @@ def ask(question: str, history: list[dict] | None = None, max_turns: int = 8) ->
             }
         )
         for tc in msg.tool_calls:
-            args = json.loads(tc.function.arguments or "{}")
-            step = _run_tool(tc.function.name, args)
+            try:
+                args = json.loads(tc.function.arguments or "{}")
+            except json.JSONDecodeError as e:
+                # Les petits modèles produisent parfois un JSON invalide : on le signale au LLM.
+                step = Step(tc.function.name, {}, f"ERREUR : arguments JSON invalides ({e}). Réessaie.")
+            else:
+                step = _run_tool(tc.function.name, args)
             steps.append(step)
             messages.append({"role": "tool", "tool_call_id": tc.id, "content": step.output})
 

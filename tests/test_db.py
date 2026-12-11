@@ -1,7 +1,7 @@
 import subprocess
 import sys
 from pathlib import Path
-
+import duckdb
 import pytest
 
 from imgt_airr_agent import db
@@ -75,3 +75,19 @@ def test_gene_usage_same_population(db_path):
 def test_gene_usage_top_sums_to_total(db_path):
     top = db.gene_usage("v", top=100, db_path=db_path)
     assert top["n"].sum() == top["total"][0]
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT * FROM read_csv('/etc/passwd')",
+        "SELECT * FROM read_text('/etc/hostname')",
+    ],
+)
+def test_file_access_is_refused(db_path, sql):
+    with pytest.raises(duckdb.PermissionException):
+        db.run_query(sql, db_path)
+
+
+def test_limit_is_applied(db_path):
+    df = db.run_query("SELECT * FROM airr", db_path, limit=21)
+    assert len(df) == 21
