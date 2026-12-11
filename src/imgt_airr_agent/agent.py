@@ -32,7 +32,8 @@ Règles :
 6. Si une requête échoue, lis l'erreur, corrige la requête et réessaie.
 7. Si un résultat vaut 0 ou est vide alors que ce n'est pas attendu, vérifie ton filtre avec
    `SELECT DISTINCT v_gene FROM airr LIMIT 20` (ou la colonne concernée) avant de répondre.
-Termine par une phrase indiquant les sources : la requête SQL utilisée et/ou les champs AIRR consultés.
+Donne toujours le pourcentage avec l'effectif et le total (ex. « 11,80 % (202 sur 1 712) »).
+Termine par "Sources : " suivi du nom exact de l'outil utilisé (gene_usage, query_airr_db ou search_airr_docs).
 """
 
 TOOLS = [
