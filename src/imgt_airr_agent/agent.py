@@ -23,7 +23,9 @@ Règles :
    (ex. IGHV1-69*01) ; un même champ peut contenir plusieurs allèles séparés par des virgules.
    Pour un gène, filtre avec `v_call LIKE 'IGHV1-69*%'` ; pour une famille, `LIKE 'IGHV1-%'`.
 5. Une fréquence se calcule par rapport au total pertinent (souvent les séquences productives) :
-   précise toujours le dénominateur.
+   précise toujours le dénominateur. Calcule TOUS les pourcentages et moyennes directement dans
+   la requête SQL (ex. ROUND(100.0 * n / total, 2)) et recopie le résultat tel quel :
+   ne fais jamais de calcul toi-même.
 6. Si une requête échoue, lis l'erreur, corrige la requête et réessaie.
 Termine par une phrase indiquant les sources : la requête SQL utilisée et/ou les champs AIRR consultés.
 """
