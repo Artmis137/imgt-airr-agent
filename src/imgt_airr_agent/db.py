@@ -17,7 +17,8 @@ def ingest(tsv_files: list[Path], db_path: Path = settings.db_path) -> int:
     """Charge un ou plusieurs fichiers AIRR dans la table `airr` (remplace la table existante)."""
     db_path.parent.mkdir(parents=True, exist_ok=True)
     files = [str(f) for f in tsv_files]
-    with duckdb.connect(str(db_path)) as con:
+    with duckdb.connect(str(db_path), read_only=True,
+                    config={"enable_external_access": False}) as con:
         con.execute(
             f"CREATE OR REPLACE TABLE {TABLE} AS "
             "SELECT * FROM read_csv(?, delim='\t', header=true, auto_detect=true, "
@@ -53,7 +54,8 @@ def ingest(tsv_files: list[Path], db_path: Path = settings.db_path) -> int:
 
 def get_schema(db_path: Path = settings.db_path) -> list[dict]:
     """Retourne les colonnes de la table `airr` avec leur type."""
-    with duckdb.connect(str(db_path), read_only=True) as con:
+    with duckdb.connect(str(db_path), read_only=True,
+                    config={"enable_external_access": False}) as con:
         rows = con.execute(f"DESCRIBE {TABLE}").fetchall()
     return [{"column": r[0], "type": r[1]} for r in rows]
 
@@ -73,7 +75,8 @@ def check_read_only(sql: str) -> None:
 def run_query(sql: str, db_path: Path = settings.db_path) -> pd.DataFrame:
     """Exécute une requête SELECT sur une connexion DuckDB ouverte en lecture seule."""
     check_read_only(sql)
-    with duckdb.connect(str(db_path), read_only=True) as con:
+    with duckdb.connect(str(db_path), read_only=True,
+                    config={"enable_external_access": False}) as con:
         return con.execute(sql).fetchdf()
 
 
@@ -103,7 +106,8 @@ def gene_usage(
         SELECT gene, n, total, ROUND(100.0 * n / total, 2) AS pct
         FROM counts
     """
-    with duckdb.connect(str(db_path), read_only=True) as con:
+    with duckdb.connect(str(db_path), read_only=True,
+                    config={"enable_external_access": False}) as con:
         if gene:
             df = con.execute(sql + " WHERE gene = ?", [gene]).fetchdf()
             if df.empty:  # gène absent : 0 sur le total de la population
