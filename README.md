@@ -149,7 +149,7 @@ Le jeu `sample_airr_synthetic.tsv` est **synthétique et aléatoire** (graine 42
 - [ ] Graphiques Streamlit : usage des gènes V et J, familles V, distribution des longueurs de CDR3, productives / non productives.
 - [ ] Jeu d'évaluation (`eval/questions.yaml` + `scripts/evaluate.py`) : questions avec réponses de référence calculées en SQL, pour comparer `qwen2.5:7b`, `qwen2.5:14b` et une API.
 - [ ] Nouveaux outils déterministes : statistiques de CDR3, comptage de clonotypes, marqueurs d'intérêt clinique (par exemple IGHV4-34, motifs FR1, charge du CDR3).
-- [ ] Citer l'outil réellement utilisé dans la ligne « Sources ».
+- [ ] Citer l'outil réellement utilisé dans la ligne "Sources".
 
 ## Auteur
 
