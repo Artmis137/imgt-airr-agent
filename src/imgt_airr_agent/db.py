@@ -34,6 +34,20 @@ def ingest(tsv_files: list[Path], db_path: Path = settings.db_path) -> int:
                     f"WHEN CAST({col} AS VARCHAR) IN ('F','FALSE','false','False','0') THEN FALSE "
                     "ELSE NULL END"
                 )
+        # Colonnes dérivées : gène sans allèle (1re assignation) et famille, pour des filtres simples.
+        cols = [r[0] for r in con.execute(f"DESCRIBE {TABLE}").fetchall()]
+        for seg in ("v", "d", "j"):
+            if f"{seg}_call" in cols:
+                con.execute(
+                    f"ALTER TABLE {TABLE} ADD COLUMN {seg}_gene VARCHAR; "
+                    f"UPDATE {TABLE} SET {seg}_gene = NULLIF(regexp_extract("
+                    f"CAST({seg}_call AS VARCHAR), '(IG[HKL]|TR[ABGD])[VDJ][^*,\\s]*'), '')"
+                )
+        if "v_call" in cols:
+            con.execute(
+                f"ALTER TABLE {TABLE} ADD COLUMN v_family VARCHAR; "
+                f"UPDATE {TABLE} SET v_family = split_part(v_gene, '-', 1)"
+            )
         return con.execute(f"SELECT COUNT(*) FROM {TABLE}").fetchone()[0]
 
 

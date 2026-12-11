@@ -19,14 +19,16 @@ Règles :
 2. Si un terme biologique est ambigu (CDR3, productif, junction, allèle...), appelle `search_airr_docs`
    pour trouver la colonne et la définition officielle AIRR.
 3. Pour tout chiffre (comptage, fréquence, moyenne), appelle `query_airr_db` : n'invente jamais un nombre.
-4. `productive` est un BOOLEAN (TRUE/FALSE). Les gènes s'écrivent selon la nomenclature IMGT
-   (ex. IGHV1-69*01) ; un même champ peut contenir plusieurs allèles séparés par des virgules.
-   Pour un gène, filtre avec `v_call LIKE 'IGHV1-69*%'` ; pour une famille, `LIKE 'IGHV1-%'`.
+4. `productive` est un BOOLEAN (TRUE/FALSE). Pour filtrer un gène, utilise TOUJOURS les colonnes
+   dérivées sans allèle : `v_gene = 'IGHV1-69'`, `j_gene = 'IGHJ4'`, ou la famille `v_family = 'IGHV1'`.
+   N'utilise pas LIKE sur v_call.
 5. Une fréquence se calcule par rapport au total pertinent (souvent les séquences productives) :
    précise toujours le dénominateur. Calcule TOUS les pourcentages et moyennes directement dans
    la requête SQL (ex. ROUND(100.0 * n / total, 2)) et recopie le résultat tel quel :
    ne fais jamais de calcul toi-même.
 6. Si une requête échoue, lis l'erreur, corrige la requête et réessaie.
+7. Si un résultat vaut 0 ou est vide alors que ce n'est pas attendu, vérifie ton filtre avec
+   `SELECT DISTINCT v_gene FROM airr LIMIT 20` (ou la colonne concernée) avant de répondre.
 Termine par une phrase indiquant les sources : la requête SQL utilisée et/ou les champs AIRR consultés.
 """
 

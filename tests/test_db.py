@@ -50,3 +50,11 @@ def test_select_works(db_path):
 def test_writes_are_refused(db_path, sql):
     with pytest.raises(ValueError):
         db.run_query(sql, db_path)
+
+
+def test_derived_gene_columns(db_path):
+    df = db.run_query("SELECT v_call, v_gene, v_family, j_gene FROM airr LIMIT 5", db_path)
+    for call, gene, fam in zip(df["v_call"], df["v_gene"], df["v_family"], strict=True):
+        assert gene == call.split("*")[0]
+        assert fam == gene.split("-")[0]
+    assert df["j_gene"].str.match(r"^IGHJ\d$").all()
