@@ -1,3 +1,5 @@
+*Projet personnel, non affilié à IMGT®. IMGT/V-QUEST et IMGT/HighV-QUEST sont des outils d'IMGT®, the international ImMunoGeneTics information system.*
+
 # imgt-airr-agent
 
 Agent IA hybride qui répond **en langage naturel** à des questions sur des résultats **IMGT/V-QUEST ou IMGT/HighV-QUEST exportés au format AIRR** (fichiers `.tsv`, une ligne par réarrangement).
