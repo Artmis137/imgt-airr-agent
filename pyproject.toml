@@ -1,0 +1,36 @@
+[project]
+name = "imgt-airr-agent"
+version = "0.1.0"
+description = "Agent IA hybride (Text-to-SQL DuckDB + RAG documentaire) pour interroger des résultats IMGT au format AIRR"
+readme = "README.md"
+authors = [{ name = "Mamadou NIMAGA", email = "mnimaga02@gmail.com" }]
+requires-python = ">=3.12"
+dependencies = [
+    "duckdb>=1.1",
+    "pandas>=2.2",
+    "openai>=1.50",
+    "chromadb>=0.5",
+    "fastembed>=0.4",
+    "pyyaml>=6.0",
+    "python-dotenv>=1.0",
+    "streamlit>=1.40",
+    "sqlglot>=25.0",
+]
+
+[project.scripts]
+airr-ingest = "imgt_airr_agent.db:cli"
+airr-index = "imgt_airr_agent.rag:cli"
+airr-ask = "imgt_airr_agent.agent:cli"
+
+[dependency-groups]
+dev = ["pytest>=8.0", "ruff>=0.6"]
+
+[build-system]
+requires = ["uv_build>=0.8,<0.12"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

@@ -1,0 +1,144 @@
+"""Agent orchestrateur : boucle de tool calling (API compatible OpenAI) avec 3 outils."""
+
+import argparse
+import json
+from dataclasses import dataclass, field
+
+import pandas as pd
+from openai import OpenAI
+
+from . import db, rag
+from .config import settings
+
+SYSTEM_PROMPT = """Tu es un assistant d'analyse de répertoires immunitaires (IMGT, format AIRR).
+Tu réponds en français, de façon concise et chiffrée.
+
+Les données sont dans une table DuckDB nommée `airr` (une ligne = un réarrangement).
+Règles :
+1. Avant d'écrire une requête SQL, appelle `get_airr_schema` si tu ne connais pas encore les colonnes.
+2. Si un terme biologique est ambigu (CDR3, productif, junction, allèle...), appelle `search_airr_docs`
+   pour trouver la colonne et la définition officielle AIRR.
+3. Pour tout chiffre (comptage, fréquence, moyenne), appelle `query_airr_db` : n'invente jamais un nombre.
+4. `productive` est un BOOLEAN (TRUE/FALSE). Les gènes s'écrivent selon la nomenclature IMGT
+   (ex. IGHV1-69*01) ; un même champ peut contenir plusieurs allèles séparés par des virgules.
+   Pour un gène, filtre avec `v_call LIKE 'IGHV1-69*%'` ; pour une famille, `LIKE 'IGHV1-%'`.
+5. Une fréquence se calcule par rapport au total pertinent (souvent les séquences productives) :
+   précise toujours le dénominateur.
+6. Si une requête échoue, lis l'erreur, corrige la requête et réessaie.
+Termine par une phrase indiquant les sources : la requête SQL utilisée et/ou les champs AIRR consultés.
+"""
+
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "get_airr_schema",
+            "description": "Liste les colonnes de la table `airr` et leur type DuckDB.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "query_airr_db",
+            "description": (
+                "Exécute UNE requête SQL SELECT (dialecte DuckDB, lecture seule) sur la table `airr` "
+                f"et renvoie au plus {settings.max_rows} lignes."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"sql": {"type": "string", "description": "Requête SELECT DuckDB"}},
+                "required": ["sql"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_airr_docs",
+            "description": (
+                "Recherche sémantique dans la documentation : dictionnaire officiel des champs AIRR "
+                "et notes sur les conventions IMGT."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string", "description": "Question ou terme"}},
+                "required": ["query"],
+            },
+        },
+    },
+]
+
+
+@dataclass
+class Step:
+    tool: str
+    args: dict
+    output: str
+    dataframe: pd.DataFrame | None = None
+
+
+@dataclass
+class AgentResult:
+    answer: str
+    steps: list[Step] = field(default_factory=list)
+
+
+def _run_tool(name: str, args: dict) -> Step:
+    try:
+        if name == "get_airr_schema":
+            out = json.dumps(db.get_schema(), ensure_ascii=False)
+            return Step(name, args, out)
+        if name == "query_airr_db":
+            df = db.run_query(args["sql"])
+            shown = df.head(settings.max_rows)
+            out = shown.to_json(orient="records", force_ascii=False, default_handler=str)
+            if len(df) > settings.max_rows:
+                out += f"\n({len(df)} lignes au total, {settings.max_rows} affichées)"
+            return Step(name, args, out, shown)
+        if name == "search_airr_docs":
+            hits = rag.search_docs(args["query"])
+            return Step(name, args, json.dumps(hits, ensure_ascii=False))
+        return Step(name, args, f"Outil inconnu : {name}")
+    except Exception as e:  # l'erreur est renvoyée au LLM pour qu'il se corrige
+        return Step(name, args, f"ERREUR : {type(e).__name__}: {e}")
+
+
+def ask(question: str, history: list[dict] | None = None, max_turns: int = 8) -> AgentResult:
+    """Pose une question à l'agent. `history` = messages précédents (user/assistant)."""
+    client = OpenAI(base_url=settings.llm_base_url, api_key=settings.llm_api_key)
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}, *(history or [])]
+    messages.append({"role": "user", "content": question})
+    steps: list[Step] = []
+
+    for _ in range(max_turns):
+        resp = client.chat.completions.create(
+            model=settings.llm_model, messages=messages, tools=TOOLS, temperature=0
+        )
+        msg = resp.choices[0].message
+        if not msg.tool_calls:
+            return AgentResult(msg.content or "", steps)
+        messages.append(
+            {
+                "role": "assistant",
+                "content": msg.content or "",
+                "tool_calls": [tc.model_dump() for tc in msg.tool_calls],
+            }
+        )
+        for tc in msg.tool_calls:
+            args = json.loads(tc.function.arguments or "{}")
+            step = _run_tool(tc.function.name, args)
+            steps.append(step)
+            messages.append({"role": "tool", "tool_call_id": tc.id, "content": step.output})
+
+    return AgentResult("Je n'ai pas pu conclure dans le nombre d'étapes autorisé.", steps)
+
+
+def cli() -> None:
+    parser = argparse.ArgumentParser(description="Pose une question à l'agent AIRR.")
+    parser.add_argument("question")
+    args = parser.parse_args()
+    res = ask(args.question)
+    for s in res.steps:
+        print(f"[outil] {s.tool} {json.dumps(s.args, ensure_ascii=False)}")
+    print("\n" + res.answer)
